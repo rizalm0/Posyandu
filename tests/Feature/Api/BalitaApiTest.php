@@ -60,6 +60,47 @@ class BalitaApiTest extends TestCase
         ]);
     }
 
+    public function test_store_generates_sequential_registration_numbers(): void
+    {
+        $posyandu = $this->posyandu();
+        $year = now()->format('Y');
+
+        $this->postJson('/api/balita', $this->payload(['full_name' => 'Anak Pertama']))
+            ->assertCreated()
+            ->assertJsonPath('data.registration_number', "PSD-{$year}-0001");
+
+        $this->postJson('/api/balita', $this->payload(['full_name' => 'Anak Kedua']))
+            ->assertCreated()
+            ->assertJsonPath('data.registration_number', "PSD-{$year}-0002");
+
+        $this->assertDatabaseCount('balitas', 2);
+        $this->assertDatabaseHas('balitas', [
+            'full_name' => 'Anak Pertama',
+            'posyandu_id' => $posyandu->id,
+            'registration_number' => "PSD-{$year}-0001",
+        ]);
+        $this->assertDatabaseHas('balitas', [
+            'full_name' => 'Anak Kedua',
+            'posyandu_id' => $posyandu->id,
+            'registration_number' => "PSD-{$year}-0002",
+        ]);
+    }
+
+    public function test_store_skips_registration_numbers_that_already_exist(): void
+    {
+        $posyandu = $this->posyandu();
+        $year = now()->format('Y');
+
+        Balita::factory()->create([
+            'posyandu_id' => $posyandu->id,
+            'registration_number' => "PSD-{$year}-0001",
+        ]);
+
+        $this->postJson('/api/balita', $this->payload())
+            ->assertCreated()
+            ->assertJsonPath('data.registration_number', "PSD-{$year}-0002");
+    }
+
     public function test_store_validates_required_fields(): void
     {
         $this->posyandu();

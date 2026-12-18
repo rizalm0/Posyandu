@@ -254,9 +254,17 @@ The schema includes `posyandu_id` on the core records so a future multi-Posyandu
 php artisan test
 ```
 
-The suite currently contains **78 tests / 336 assertions**. Tests use an in-memory SQLite database configured in `phpunit.xml`, so they do not modify the MySQL demo database.
+The suite currently contains **80 tests / 345 assertions**. Tests use an in-memory SQLite database configured in `phpunit.xml`, so they do not modify the MySQL demo database.
 
-The tests cover authentication and role redirects, toddler management, examination validation and authorization, immunization updates, parent-account and guardian verification guards, parent access to linked children, report output, the four examination form states, and API CRUD for balita, orang tua, and kader — including database persistence, registration-number generation, hashed passwords, `422` validation, and `404` handling.
+The tests cover authentication and role redirects, toddler management, examination validation and authorization, immunization updates, parent-account and guardian verification guards, parent access to linked children, report output, the four examination form states, and API CRUD for balita, orang tua, and kader — including database persistence, sequential registration-number generation, hashed passwords, `422` validation, and `404` handling.
+
+## Deployment
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for production configuration, Nginx/HTTPS setup, and update scripts.
+
+- Production environment template: `.env.production.example`
+- Deploy/update script: `scripts/deploy.sh` (server-side Linux)
+- Client production template and deploy script live in the `posyandu-client` repository.
 
 ## Useful commands
 

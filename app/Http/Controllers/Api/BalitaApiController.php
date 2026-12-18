@@ -10,6 +10,7 @@ use App\Models\Balita;
 use App\Models\Posyandu;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 
 class BalitaApiController extends Controller
 {
@@ -22,15 +23,22 @@ class BalitaApiController extends Controller
 
     public function store(StoreBalitaRequest $request): JsonResponse
     {
-        $posyandu = Posyandu::query()->orderBy('id')->firstOrFail();
         $data = $request->validated();
 
-        $data['posyandu_id'] = $posyandu->id;
-        $data['registration_number'] = $this->nextRegistrationNumber($posyandu->id);
-        $data['registered_at'] = $data['registered_at'] ?? today();
-        $data['is_active'] = $data['is_active'] ?? true;
+        $balita = DB::transaction(function () use ($data) {
+            // Serialize registration-number allocation across concurrent requests.
+            $posyandu = Posyandu::query()
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $balita = Balita::create($data);
+            $data['posyandu_id'] = $posyandu->id;
+            $data['registration_number'] = $this->nextRegistrationNumber($posyandu->id);
+            $data['registered_at'] = $data['registered_at'] ?? today();
+            $data['is_active'] = $data['is_active'] ?? true;
+
+            return Balita::create($data);
+        }, 3);
 
         return (new BalitaResource($balita))
             ->response()
