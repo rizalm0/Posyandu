@@ -25,7 +25,9 @@ cp .env.production.example .env
 php artisan key:generate
 ```
 
-Isi nilai nyata di `.env`: `APP_URL`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`. Jangan pakai kredensial demo. Pastikan `APP_ENV=production`, `APP_DEBUG=false`, dan `SESSION_SECURE_COOKIE=true`.
+Isi nilai nyata di `.env`: `APP_URL`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`. Jangan pakai kredensial demo. Pastikan `APP_ENV=production`, `APP_DEBUG=false`, dan `SESSION_SECURE_COOKIE=true`. Opsional: atur `API_TOKEN_EXPIRATION_HOURS` (default `12`; isi `0` untuk menonaktifkan kedaluwarsa token kader).
+
+Autentikasi API memakai **Laravel Sanctum bearer token** dan hanya untuk akun kader yang aktif. Akun orang tua tetap memakai portal web (`/orang-tua/masuk`) dengan akses ke anak yang sudah terverifikasi.
 
 **Client** (`/var/www/posyandu-client`):
 
@@ -52,7 +54,7 @@ php artisan optimize
 chown -R www-data:www-data storage bootstrap/cache
 ```
 
-Catatan: `public/build` ada di `.gitignore`, jadi aset harus di-build di server/CI atau diunggah. Jangan jalankan `migrate:fresh` di server yang sudah berisi data.
+Catatan: `public/build` ada di `.gitignore`, jadi aset harus di-build di server/CI atau diunggah. Jangan jalankan `migrate:fresh` di server yang sudah berisi data. Migrasi juga membuat tabel `personal_access_tokens` untuk token API.
 
 ### Client
 
@@ -119,16 +121,19 @@ Script menjalankan maintenance mode, `composer install --no-dev`, `migrate --for
 
 ## 6. Verifikasi setelah deploy
 
-- `curl -s https://api.posyandu.example.com/api/balita` mengembalikan JSON `data`.
+- `curl -s https://api.posyandu.example.com/api` mengembalikan JSON info API.
+- `curl -s -o /dev/null -w "%{http_code}" https://api.posyandu.example.com/api/balita` mengembalikan `401` tanpa token.
+- Login kader lewat client di `https://posyandu.example.com/masuk`, lalu uji tambah/ubah/hapus. Token disimpan di session server-side client dan dikirim sebagai `Authorization: Bearer ...`.
 - `curl -sI https://api.posyandu.example.com/up` mengembalikan 200.
-- Buka client, login kader/orang tua, lalu uji tambah/ubah/hapus.
+- Uji juga login gagal 5 kali (harus kena rate limit) dan tombol **Keluar** (token dicabut di server API).
 - Cek log di `storage/logs/laravel.log` pada kedua aplikasi.
 
 ## 7. Keamanan & operasional
 
-- **API saat ini tanpa auth dan tanpa throttle.** Untuk deploy demo, batasi akses lewat firewall/VPN atau Basic Auth di Nginx. Jika Basic Auth diaktifkan, tambahkan kredensial yang sama di `app/Services/PosyanduApi.php` pada client. Untuk publik, tambahkan auth token/Sanctum dan rate limit.
-- Ganti password akun demo (`kader@posyandu.test`, `rina@example.test`) dan gunakan password database yang kuat.
-- Wajib HTTPS dan `APP_DEBUG=false` di kedua aplikasi.
+- **API sudah dilindungi Sanctum token auth (khusus kader aktif).** Login API dibatasi 5 percobaan gagal per menit per email/IP, token default kedaluwarsa 12 jam, dan logout mencabut token. Client menyimpan token di session server-side (bukan localStorage/cookie terbuka). Jangan menonaktifkan HTTPS; cookie session client wajib `SESSION_SECURE_COOKIE=true`.
+- Client hanya untuk **kader**. Akun orang tua ditolak saat login client (`403`) dan tetap memakai portal web server.
+- Ganti password akun demo (`kader@posyandu.test`, `rina@example.test`) dan gunakan password database yang kuat sebelum user asli mulai memakai aplikasi. Pertimbangkan fitur ganti password/reset untuk operasional jangka panjang.
+- Wajib HTTPS dan `APP_DEBUG=false` di kedua aplikasi. Batasi akses langsung ke MySQL dari internet.
 - Backup MySQL terjadwal (mis. `mysqldump` harian) dan uji restore.
 - Rollback: simpan tag rilis Git dan backup database sebelum migrasi.
 - Aplikasi ini tidak memakai scheduler atau queue worker (`QUEUE_CONNECTION=sync`).

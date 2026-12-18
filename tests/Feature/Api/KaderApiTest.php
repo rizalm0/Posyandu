@@ -12,6 +12,13 @@ class KaderApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->actingAsKader();
+    }
+
     private function posyandu(): Posyandu
     {
         return Posyandu::factory()->create();

@@ -167,13 +167,16 @@ Login pages:
 
 The web application also exposes a JSON API from the same Laravel project. It operates on the same `posyandu` database, so data created through the API appears in the kader portal and vice versa.
 
-> The API is intentionally unauthenticated for this assignment/demo. Do not expose it publicly. Put it behind authentication, a private network, or an API gateway before production use.
+> API authentication uses Laravel Sanctum bearer tokens and is limited to active **kader** accounts. Parent accounts keep using the web portal with verified parent–child access. The separate admin client logs in as a kader and stores the token in its server-side session.
 
 Base URL: `http://127.0.0.1:8000/api`
 
 | Method | Endpoint | Description |
 | --- | --- | --- |
-| `GET` | `/api` | API name, version, and endpoint list |
+| `GET` | `/api` | API name, version, auth info, and endpoint list (public) |
+| `POST` | `/api/login` | Log in as kader; returns a bearer token (public, rate-limited) |
+| `GET` | `/api/me` | Current authenticated kader |
+| `POST` | `/api/logout` | Revoke the current bearer token |
 | `GET` | `/api/balita` | List all balita |
 | `POST` | `/api/balita` | Create a balita (registration number generated automatically) |
 | `GET` | `/api/balita/{id}` | Show one balita |
@@ -190,12 +193,19 @@ Base URL: `http://127.0.0.1:8000/api`
 | `PUT`/`PATCH` | `/api/kader/{id}` | Update a kader account |
 | `DELETE` | `/api/kader/{id}` | Delete a kader account |
 
-### Example: create and delete a balita
+### Example: login, create, and delete a balita
 
 ```bash
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/login \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"email":"kader@posyandu.test","password":"password","device_name":"curl"}' \
+  | php -r 'echo json_decode(stream_get_contents(STDIN), true)["token"] ?? "";')
+
 curl -X POST http://127.0.0.1:8000/api/balita \
   -H "Content-Type: application/json" \
   -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
     "full_name": "Aisyah Putri",
     "date_of_birth": "2024-05-12",
@@ -206,8 +216,11 @@ curl -X POST http://127.0.0.1:8000/api/balita \
   }'
 
 curl -X DELETE http://127.0.0.1:8000/api/balita/12 \
-  -H "Accept: application/json"
+  -H "Accept: application/json" \
+  -H "Authorization: Bearer $TOKEN"
 ```
+
+Requests without a valid token return HTTP `401`. Inactive kader and parent tokens receive HTTP `403`. Login is rate-limited to 5 failed attempts per minute per email/IP, and tokens expire after `API_TOKEN_EXPIRATION_HOURS` (default 12, set `0` to disable expiration).
 
 Requirements per resource:
 
@@ -254,9 +267,9 @@ The schema includes `posyandu_id` on the core records so a future multi-Posyandu
 php artisan test
 ```
 
-The suite currently contains **80 tests / 345 assertions**. Tests use an in-memory SQLite database configured in `phpunit.xml`, so they do not modify the MySQL demo database.
+The suite currently contains **92 tests / 394 assertions**. Tests use an in-memory SQLite database configured in `phpunit.xml`, so they do not modify the MySQL demo database.
 
-The tests cover authentication and role redirects, toddler management, examination validation and authorization, immunization updates, parent-account and guardian verification guards, parent access to linked children, report output, the four examination form states, and API CRUD for balita, orang tua, and kader — including database persistence, sequential registration-number generation, hashed passwords, `422` validation, and `404` handling.
+The tests cover authentication and role redirects, toddler management, examination validation and authorization, immunization updates, parent-account and guardian verification guards, parent access to linked children, report output, the four examination form states, and API CRUD for balita, orang tua, and kader — including token login/logout, kader-only access, database persistence, sequential registration-number generation, hashed passwords, `422` validation, and `404` handling.
 
 ## Deployment
 
